@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { jwtVerify } from "jose";
 
-// Protege /app: sin sesión válida, al login.
+// Protege /app y la pantalla de recepción (/pantalla): sin sesión válida, al login.
 export async function middleware(req: NextRequest) {
   const token = req.cookies.get("fjm_session")?.value;
   let ok = false;
@@ -15,4 +15,4 @@ export async function middleware(req: NextRequest) {
   return NextResponse.next();
 }
 
-export const config = { matcher: ["/app/:path*"] };
+export const config = { matcher: ["/app/:path*", "/pantalla/:path*"] };

@@ -8,13 +8,16 @@ import { STATUS_LABEL, type Intl, type Local } from "@/lib/cobrar";
 
 type Req = {
   id: string; token: string; currency: "ARS" | "USD"; amount: number; concept: string; payerName: string | null; payerNote: string | null;
-  source: string; status: string; informedAt: string | null; paidAt: string | null; createdAt: string; createdBy: string;
+  source: string; status: string; informedAt: string | null; paidAt: string | null; paidWith: string | null; createdAt: string; createdBy: string;
+  onScreen: boolean; mpLink: string | null; hasQr: boolean;
 };
-type Resp = { company: { id: string; name: string }; config: { local: Local | null; intl: Intl | null; publicToken: string }; requests: Req[]; error?: string };
+type Mp = { connected: boolean; ready: boolean; nickname?: string | null; storeName?: string | null };
+type Resp = { company: { id: string; name: string }; config: { local: Local | null; intl: Intl | null; publicToken: string }; mp: Mp; requests: Req[]; error?: string };
 
 const fmt = (n: number, cur: string) => (cur === "USD" ? "USD " : "$ ") + n.toLocaleString("es-AR", { maximumFractionDigits: 2 });
 const date = (s: string) => new Date(s).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit" });
 const BADGE: Record<string, string> = { pendiente: "", informado: "purple", cobrado: "green", anulado: "red" };
+const PAID_WITH: Record<string, string> = { mp_qr: "QR Mercado Pago", mp_link: "Link Mercado Pago", transferencia: "Transferencia", manual: "Marcado a mano" };
 
 function Qr({ url, size = 180 }: { url: string; size?: number }) {
   const [svg, setSvg] = useState("");
@@ -41,7 +44,8 @@ export default function CobrarClient() {
   const [d, setD] = useState<Resp | null>(null);
   const [origin, setOrigin] = useState("");
   const [copied, setCopied] = useState("");
-  const [form, setForm] = useState({ currency: "ARS" as "ARS" | "USD", amount: "", concept: "", payerName: "" });
+  const [form, setForm] = useState({ currency: "ARS" as "ARS" | "USD", amount: "", concept: "", payerName: "", onScreen: true });
+  const [warn, setWarn] = useState<string | null>(null);
   const [created, setCreated] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -59,21 +63,22 @@ export default function CobrarClient() {
   useEffect(load, [load]);
 
   async function create() {
-    setBusy(true); setErr(null); setCreated(null);
+    setBusy(true); setErr(null); setCreated(null); setWarn(null);
     const r = await fetch("/api/cobrar", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ company: companyId, currency: form.currency, amount: Number(form.amount.replace(/\./g, "").replace(",", ".")), concept: form.concept, payerName: form.payerName || undefined }),
+      body: JSON.stringify({ company: companyId, currency: form.currency, amount: Number(form.amount.replace(/\./g, "").replace(",", ".")), concept: form.concept, payerName: form.payerName || undefined, onScreen: !!(d?.mp.ready && form.currency === "ARS" && form.onScreen) }),
     });
     const j = await r.json();
     setBusy(false);
     if (!r.ok) { setErr(j.error); return; }
-    setCreated(j.token);
+    setCreated(j.token); setWarn(j.warning ?? null);
     setForm({ ...form, amount: "", concept: "", payerName: "" });
     load();
   }
 
   async function act(id: string, action: string) {
-    await fetch(`/api/cobrar/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ company: companyId, action }) });
+    const r = await fetch(`/api/cobrar/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ company: companyId, action }) });
+    if (!r.ok) setWarn((await r.json().catch(() => ({}))).error ?? "No se pudo");
     load();
   }
 
@@ -99,6 +104,8 @@ export default function CobrarClient() {
 
       {!ready && <div className="notice"><span><strong>Primero cargá tus datos para cobrar</strong> (abajo): la cuenta en pesos y, si cobrás del exterior, la cuenta en dólares.</span></div>}
       {d.config.intl && !d.config.local && <div className="notice"><span><strong>Falta la cuenta en pesos.</strong> Los pagos desde Mercado Pago o bancos de Argentina son en pesos y no pueden ir a la cuenta en dólares.</span></div>}
+
+      <MpCard companyId={companyId!} mp={d.mp} onChange={load} screenUrl={`/pantalla/cobro?company=${companyId}`} />
 
       <div className="grid two-even">
         <div className="card">
@@ -126,8 +133,14 @@ export default function CobrarClient() {
           </div>
           <input placeholder="Concepto (ej. Oficina privada diciembre)" value={form.concept} onChange={(e) => setForm({ ...form, concept: e.target.value })} style={{ width: "100%", marginTop: 8 }} aria-label="Concepto" />
           <input placeholder="Cliente (opcional)" value={form.payerName} onChange={(e) => setForm({ ...form, payerName: e.target.value })} style={{ width: "100%", marginTop: 8 }} aria-label="Cliente" />
+          {d.mp.ready && form.currency === "ARS" && (
+            <label className="check" style={{ fontSize: 13, marginTop: 10 }}>
+              <input type="checkbox" checked={form.onScreen} onChange={(e) => setForm({ ...form, onScreen: e.target.checked })} /> Mostrar el QR en la pantalla de recepción
+            </label>
+          )}
           {err && <div className="error">{err}</div>}
-          <button className="btn" style={{ marginTop: 12 }} disabled={busy || !ready || !form.amount || form.concept.trim().length < 2} onClick={create}>{busy ? "Creando…" : "Crear link y QR"}</button>
+          {warn && <div className="error">{warn}</div>}
+          <button className="btn" style={{ marginTop: 12 }} disabled={busy || (!ready && !d.mp.ready) || !form.amount || form.concept.trim().length < 2} onClick={create}>{busy ? "Creando…" : "Cobrar"}</button>
 
           {createdReq && origin && (
             <div style={{ display: "flex", gap: 14, marginTop: 16, paddingTop: 16, borderTop: "1px solid var(--border)", flexWrap: "wrap" }}>
@@ -161,12 +174,14 @@ export default function CobrarClient() {
                     <td className="num">{fmt(r.amount, r.currency)}</td>
                     <td>
                       <span className={`badge ${BADGE[r.status] ?? ""}`}>{STATUS_LABEL[r.status] ?? r.status}</span>
-                      {r.status === "cobrado" && r.paidAt && <div className="muted small" style={{ marginTop: 4 }}>{date(r.paidAt)}</div>}
+                      {r.status === "cobrado" && r.paidAt && <div className="muted small" style={{ marginTop: 4 }}>{date(r.paidAt)}{r.paidWith ? ` · ${PAID_WITH[r.paidWith] ?? r.paidWith}` : ""}</div>}
+                      {r.onScreen && r.status !== "cobrado" && <div className="small up" style={{ marginTop: 4 }}>En pantalla</div>}
                     </td>
                     <td style={{ whiteSpace: "nowrap", textAlign: "right" }}>
                       {r.source === "link" && r.status !== "anulado" && r.status !== "cobrado" && (
                         <button className="link-btn small" onClick={() => copy(url, setCopied, r.id)}>{copied === r.id ? "Copiado" : "Copiar link"}</button>
                       )}
+                      {d.mp.ready && r.currency === "ARS" && (r.status === "pendiente" || r.status === "informado") && !r.onScreen && <> · <button className="link-btn small" onClick={() => act(r.id, "pantalla")}>Mostrar en pantalla</button></>}
                       {(r.status === "pendiente" || r.status === "informado") && <> · <button className="link-btn small" onClick={() => act(r.id, "cobrado")}>Marcar cobrado</button> · <button className="link-btn small" onClick={() => act(r.id, "anular")}>Anular</button></>}
                       {(r.status === "cobrado" || r.status === "anulado") && <button className="link-btn small" onClick={() => act(r.id, "pendiente")}>Deshacer</button>}
                     </td>
@@ -246,6 +261,90 @@ function AccountCard({ title, kind, data, editing, onEdit, onDone, companyId }: 
           <div className="row" key={k}><span className="muted">{label}</span><span style={{ textAlign: "right", wordBreak: "break-all" }}>{(data as Record<string, string>)[k]}</span></div>
         ))
       ) : <p className="muted small">Sin cargar.</p>}
+    </div>
+  );
+}
+
+function MpCard({ companyId, mp, onChange, screenUrl }: { companyId: string; mp: Mp; onChange: () => void; screenUrl: string }) {
+  const [token, setToken] = useState("");
+  const [stores, setStores] = useState<{ id: string; name: string; address: string }[] | null>(null);
+  const [store, setStore] = useState({ name: "", street_name: "", street_number: "", city_name: "", state_name: "", latitude: "", longitude: "" });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!mp.connected || mp.ready) return;
+    fetch(`/api/mp/connect?company=${companyId}`, { cache: "no-store" }).then((r) => r.json()).then((j) => setStores(j.stores ?? []));
+  }, [companyId, mp.connected, mp.ready]);
+
+  async function call(url: string, method: string, body?: unknown) {
+    setBusy(true); setErr(null);
+    const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+    const j = await r.json().catch(() => ({}));
+    setBusy(false);
+    if (!r.ok) { setErr(j.error ?? "No se pudo"); return null; }
+    return j;
+  }
+
+  return (
+    <div className="card" style={{ marginBottom: 16 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <div>
+          <h3 style={{ marginBottom: 4 }}>Mercado Pago · QR con el monto y links de pago</h3>
+          <p className="muted small">
+            {mp.ready ? `Conectado${mp.nickname ? ` como ${mp.nickname}` : ""} · sucursal ${mp.storeName ?? ""}. Cada cobro en pesos sale con su link de pago y, si querés, con el QR en la pantalla de recepción.`
+              : mp.connected ? "Falta elegir la sucursal donde Numo va a cobrar." : "Conectá la cuenta de Mercado Pago para cobrar con QR (el cliente escanea y le aparece el monto) y mandar links de pago."}
+          </p>
+        </div>
+        {mp.ready && (
+          <div style={{ display: "flex", gap: 8 }}>
+            <a className="btn sm" href={screenUrl} target="_blank" rel="noopener noreferrer">Abrir pantalla de recepción</a>
+            <button className="btn ghost sm" disabled={busy} onClick={async () => { if (confirm("¿Desconectar Mercado Pago? Los cobros ya creados quedan como están.")) { await call(`/api/mp/connect?company=${companyId}`, "DELETE"); onChange(); } }}>Desconectar</button>
+          </div>
+        )}
+      </div>
+
+      {!mp.connected && (
+        <div style={{ marginTop: 12 }}>
+          <label className="small">Access Token de producción (Mercado Pago Developers › Tu aplicación › Credenciales de producción)
+            <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+              <input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder="APP_USR-…" style={{ flex: 1 }} />
+              <button className="btn" disabled={busy || token.trim().length < 20} onClick={async () => { const j = await call("/api/mp/connect", "POST", { company: companyId, token }); if (j) { setToken(""); setStores(j.stores ?? []); onChange(); } }}>{busy ? "Conectando…" : "Conectar"}</button>
+            </div>
+          </label>
+          <p className="muted small" style={{ marginTop: 6 }}>Se guarda encriptado. Numo lo usa solo para crear cobros y consultar si se pagaron.</p>
+        </div>
+      )}
+
+      {mp.connected && !mp.ready && stores && (
+        <div style={{ marginTop: 12 }}>
+          {stores.length > 0 && (
+            <>
+              <div className="small" style={{ fontWeight: 600, marginBottom: 6 }}>Elegí la sucursal de Mercado Pago (Numo le agrega una caja propia):</div>
+              {stores.map((st) => (
+                <div className="row" key={st.id} style={{ alignItems: "center" }}>
+                  <span>{st.name}<span className="muted small"> · {st.address}</span></span>
+                  <button className="btn sm" disabled={busy} onClick={async () => { if (await call("/api/mp/pos", "POST", { company: companyId, storeId: st.id })) onChange(); }}>Usar esta</button>
+                </div>
+              ))}
+            </>
+          )}
+          <details style={{ marginTop: 10 }} open={stores.length === 0}>
+            <summary className="small" style={{ cursor: "pointer" }}>{stores.length ? "O crear una sucursal nueva" : "Crear la sucursal en Mercado Pago"}</summary>
+            <div className="two-col" style={{ marginTop: 8 }}>
+              {([["name", "Nombre (ej. Huerta Dorrego)"], ["street_name", "Calle"], ["street_number", "Número"], ["city_name", "Ciudad o barrio"], ["state_name", "Provincia"], ["latitude", "Latitud (ej. -34.6037)"], ["longitude", "Longitud (ej. -58.3816)"]] as [keyof typeof store, string][]).map(([k, l]) => (
+                <label key={k} className="small">{l}<input value={store[k]} onChange={(e) => setStore({ ...store, [k]: e.target.value })} style={{ width: "100%", marginTop: 4 }} /></label>
+              ))}
+            </div>
+            <p className="muted small" style={{ marginTop: 6 }}>Latitud y longitud: en Google Maps, click derecho sobre la dirección y copiá los dos números.</p>
+            <button className="btn" style={{ marginTop: 8 }} disabled={busy} onClick={async () => {
+              const body = { ...store, latitude: Number(store.latitude.replace(",", ".")), longitude: Number(store.longitude.replace(",", ".")) };
+              if (await call("/api/mp/pos", "POST", { company: companyId, store: body })) onChange();
+            }}>{busy ? "Creando…" : "Crear sucursal y caja"}</button>
+          </details>
+        </div>
+      )}
+      {err && <div className="error">{err}</div>}
     </div>
   );
 }

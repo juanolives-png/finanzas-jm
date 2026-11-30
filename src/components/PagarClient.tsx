@@ -8,7 +8,7 @@ export type PagarProps = {
   company: string;
   local: Local | null;
   intl: Intl | null;
-  request: { currency: "ARS" | "USD"; amount: number; concept: string; payerName: string | null; status: string } | null;
+  request: { currency: "ARS" | "USD"; amount: number; concept: string; payerName: string | null; status: string; mpLink: string | null } | null;
 };
 
 const fmt = (n: number, cur: "ARS" | "USD") => (cur === "USD" ? "USD " : "$ ") + n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -73,6 +73,13 @@ export default function PagarClient({ token, company, local, intl, request }: Pa
 
         {!closed && (
           <>
+            {request?.mpLink && request.currency === "ARS" && (
+              <div className="card" style={{ textAlign: "center" }}>
+                <a className="btn full" style={{ marginTop: 0, fontSize: 16, padding: "14px 16px" }} href={request.mpLink}>Pagar con Mercado Pago</a>
+                <p className="muted small" style={{ marginTop: 8 }}>Con tarjeta de crédito o débito, o con tu dinero en Mercado Pago. O transferí con los datos de abajo.</p>
+              </div>
+            )}
+
             {local && intl && (
               <div className="tabs" style={{ alignSelf: "center" }}>
                 <button className={`tab ${tab === "local" ? "on" : ""}`} onClick={() => setTab("local")}>Desde Argentina</button>
