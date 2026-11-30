@@ -386,3 +386,41 @@ model Establishment {
   @@unique([companyId, provider, number])
   @@map("establishments")
 }
+
+/// Datos para que le paguen a la empresa. local: cuenta en pesos (Mercado Pago o cualquier banco del país).
+/// intl: cuenta en dólares para transferencias del exterior (Wise, Revolut, bancos) con su banco corresponsal.
+/// publicToken: el link fijo del QR del mostrador (/pagar/<publicToken>).
+model CobroConfig {
+  id          String   @id @default(cuid())
+  companyId   String   @unique @map("company_id")
+  local       Json?
+  intl        Json?
+  publicToken String   @unique @map("public_token")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("cobro_configs")
+}
+
+/// Pedido de cobro: un link y un QR para que el cliente pague por transferencia.
+/// status: pendiente | informado (el cliente avisó que pagó) | cobrado (está en el banco) | anulado
+model PaymentRequest {
+  id         String    @id @default(cuid())
+  companyId  String    @map("company_id")
+  token      String    @unique
+  currency   String    @default("ARS") // ARS | USD
+  amount     Decimal   @db.Decimal(16, 2)
+  concept    String
+  payerName  String?   @map("payer_name")
+  payerNote  String?   @map("payer_note")
+  source     String    @default("link") // link | mostrador
+  status     String    @default("pendiente")
+  informedAt DateTime? @map("informed_at")
+  paidAt     DateTime? @map("paid_at")
+  /// renglón del extracto donde se encontró el pago (hash de BankMovement)
+  bankHash   String?   @map("bank_hash")
+  createdBy  String    @map("created_by")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@index([companyId, createdAt])
+  @@map("payment_requests")
+}
