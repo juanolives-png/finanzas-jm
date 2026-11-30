@@ -31,7 +31,7 @@ export const detectModules = (text: string) => {
 /** Slugs del menú que corresponden a los módulos elegidos (null = mostrar todo). */
 export function navSlugsFor(modules: unknown): Set<string> | null {
   if (!Array.isArray(modules) || !modules.length) return null;
-  const s = new Set<string>(["tablero"]);
+  const s = new Set<string>(["tablero", "cobros", "cobros-mp", "cobrar"]); // Cobros: a la vista mientras dura el piloto
   for (const id of modules) OB_MODULES.find((m) => m.id === id)?.nav?.forEach((x) => s.add(x));
   return s;
 }

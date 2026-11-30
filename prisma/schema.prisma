@@ -314,3 +314,75 @@ model ClaimRun {
   @@index([companyId, createdAt])
   @@map("claim_runs")
 }
+
+// ─── Cobros ──────────────────────────────────────────────────────────────────
+// Lo que la empresa cobra por cada medio (Payway, Mercado Pago, transferencias) y si llegó al banco.
+
+/// Archivo subido al módulo de Cobros: liquidación de Payway, extracto de banco o reporte de Mercado Pago.
+model CobroImport {
+  id        String   @id @default(cuid())
+  companyId String   @map("company_id")
+  kind      String // payway | banco | mp
+  fileName  String   @map("file_name")
+  account   String? /// cuenta bancaria del extracto (ej. "305-310570/8")
+  fromDate  DateTime? @map("from_date") @db.Date
+  toDate    DateTime? @map("to_date") @db.Date
+  rows      Int      @default(0)
+  added     Int      @default(0) /// renglones nuevos (los repetidos no se vuelven a cargar)
+  createdBy String   @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([companyId, createdAt])
+  @@map("cobro_imports")
+}
+
+/// Liquidación de un procesador de tarjetas: lo que Payway (o MP) pagó en una fecha, por marca y establecimiento.
+model Settlement {
+  id            String   @id @default(cuid())
+  companyId     String   @map("company_id")
+  provider      String // payway | mp
+  date          DateTime @db.Date
+  brand         String // VISA | MASTERCARD | AMEX | CABAL…
+  establishment String /// número de establecimiento (sin ceros adelante)
+  gross         Decimal  @db.Decimal(16, 2)
+  fee           Decimal  @db.Decimal(16, 2) /// costo de servicio (positivo)
+  taxes         Decimal  @db.Decimal(16, 2) /// impuestos y retenciones (positivo)
+  net           Decimal  @db.Decimal(16, 2)
+
+  @@unique([companyId, provider, date, brand, establishment])
+  @@index([companyId, date])
+  @@map("settlements")
+}
+
+/// Renglón del extracto bancario. amount: + crédito, − débito.
+model BankMovement {
+  id        String    @id @default(cuid())
+  companyId String    @map("company_id")
+  bank      String    @default("BBVA")
+  account   String
+  date      DateTime  @db.Date
+  valueDate DateTime? @map("value_date") @db.Date
+  concept   String
+  code      String?
+  docNumber String?   @map("doc_number")
+  office    String?
+  amount    Decimal   @db.Decimal(16, 2)
+  detail    String?
+  hash      String /// para no cargar dos veces el mismo renglón si se sube el mismo extracto
+
+  @@unique([companyId, hash])
+  @@index([companyId, date])
+  @@map("bank_movements")
+}
+
+/// Nombre que la empresa le pone a cada número de establecimiento (ej. la sede).
+model Establishment {
+  id        String @id @default(cuid())
+  companyId String @map("company_id")
+  provider  String // payway | mp
+  number    String
+  label     String
+
+  @@unique([companyId, provider, number])
+  @@map("establishments")
+}

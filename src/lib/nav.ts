@@ -35,6 +35,14 @@ export const NAV: Section[] = [
     ],
   },
   {
+    key: "cobros", label: "Cobros", icon: "card",
+    modules: [
+      { slug: "cobros", label: "Cobros y conciliación", href: "/app/cobros", desc: "Liquidaciones de Payway contra el banco, costo de cobrar con tarjeta y transferencias del exterior." },
+      { slug: "cobros-mp", label: "Mercado Pago", desc: "Lo cobrado por QR y transferencias de Mercado Pago, con su liquidación.", bullets: ["Conexión con tu cuenta de Mercado Pago", "QR, transferencias y links de pago", "Cuándo libera cada peso"] },
+      { slug: "cobrar", label: "Cobrar", desc: "Cobrá desde Numo con QR, link de pago o transferencia (también desde el exterior).", bullets: ["QR con el monto cargado", "Link de pago por WhatsApp", "Datos para pagar desde Wise o Revolut"] },
+    ],
+  },
+  {
     key: "proveedores", label: "Proveedores", icon: "truck",
     modules: [
       { slug: "deuda-proveedores", label: "Deuda y pagos", href: "/app/proveedores", desc: "Lo que debés y cuándo vence; órdenes de pago y reclamos a proveedores por mail." },
