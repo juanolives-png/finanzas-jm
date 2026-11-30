@@ -418,9 +418,37 @@ model PaymentRequest {
   paidAt     DateTime? @map("paid_at")
   /// renglón del extracto donde se encontró el pago (hash de BankMovement)
   bankHash   String?   @map("bank_hash")
+  /// cómo se pagó: transferencia | mp_qr | mp_link | manual
+  paidWith   String?   @map("paid_with")
+  onScreen   Boolean   @default(false) @map("on_screen") /// se muestra en la pantalla de recepción
+  mpOrderId  String?   @map("mp_order_id") /// order de QR de Mercado Pago (vence a los 20 minutos)
+  mpQrData   String?   @map("mp_qr_data")
+  mpQrUntil  DateTime? @map("mp_qr_until")
+  mpPrefId   String?   @map("mp_pref_id") /// preferencia de Checkout Pro (el link de pago)
+  mpLink     String?   @map("mp_link")
+  mpPaymentId String?  @map("mp_payment_id")
+  mpCheckedAt DateTime? @map("mp_checked_at")
   createdBy  String    @map("created_by")
   createdAt  DateTime  @default(now()) @map("created_at")
 
   @@index([companyId, createdAt])
   @@map("payment_requests")
+}
+
+/// Cuenta de Mercado Pago de la empresa para cobrar con QR (con el monto cargado) y links de pago.
+/// El Access Token es de la empresa (lo pega en Numo) y se guarda encriptado.
+model MpConnection {
+  id             String   @id @default(cuid())
+  companyId      String   @unique @map("company_id")
+  accessTokenEnc String   @map("access_token_enc")
+  mpUserId       String   @map("mp_user_id")
+  nickname       String?
+  storeId        String?  @map("store_id")
+  storeName      String?  @map("store_name")
+  posExternalId  String?  @map("pos_external_id")
+  createdBy      String   @map("created_by")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("mp_connections")
 }

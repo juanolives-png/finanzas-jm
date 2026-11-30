@@ -22,7 +22,7 @@ export default async function Page({ params }: { params: { token: string } }) {
     company: company?.name ?? "",
     local: (cfg.local as Local | null) ?? null,
     intl: (cfg.intl as Intl | null) ?? null,
-    request: req ? { currency: req.currency as "ARS" | "USD", amount: Number(req.amount), concept: req.concept, payerName: req.payerName, status: req.status } : null,
+    request: req ? { currency: req.currency as "ARS" | "USD", amount: Number(req.amount), concept: req.concept, payerName: req.payerName, status: req.status, mpLink: req.mpLink } : null,
   };
   return <PagarClient {...props} />;
 }
